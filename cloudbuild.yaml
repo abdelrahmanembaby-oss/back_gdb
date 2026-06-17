@@ -1,0 +1,87 @@
+steps:
+  # 0. Validate Substitutions
+  - name: 'ubuntu'
+    args: ['echo', 'Building ${_JOB_NAME} in ${_REGION} for ${_ENV}']
+
+  # 1. Pull both cache layers (builder stage + final image)
+  #    || exit 0 ensures a cache miss never fails the build
+  - name: gcr.io/cloud-builders/docker
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        docker pull ${_IMAGE_PATH}:builder-cache || exit 0
+        docker pull ${_IMAGE_PATH}:latest || exit 0
+    id: pull-cache
+
+  # 2. Build + push the builder stage separately so its layers are cached.
+  #    This is the stage that compiles tippecanoe, runs apt-get, and pip installs.
+  #    Without this, every run rebuilds those slow layers from scratch.
+  - name: gcr.io/cloud-builders/docker
+    env:
+      - 'DOCKER_BUILDKIT=1'
+    args:
+      - build
+      - -f
+      - Dockerfile.cloudrun
+      - --target=builder
+      - --cache-from=${_IMAGE_PATH}:builder-cache
+      - --build-arg=BUILDKIT_INLINE_CACHE=1
+      - -t
+      - ${_IMAGE_PATH}:builder-cache
+      - .
+    id: build-builder
+
+  # 3. Push the builder cache image immediately so step 4 can read its inline cache
+  - name: gcr.io/cloud-builders/docker
+    args: ['push', '${_IMAGE_PATH}:builder-cache']
+    id: push-builder-cache
+    waitFor: ['build-builder']
+
+  # 4. Build the final runtime image — pulls builder cache from registry
+  - name: gcr.io/cloud-builders/docker
+    env:
+      - 'DOCKER_BUILDKIT=1'
+    args:
+      - build
+      - -f
+      - Dockerfile.cloudrun
+      - --cache-from=${_IMAGE_PATH}:builder-cache
+      - --cache-from=${_IMAGE_PATH}:latest
+      - --build-arg=BUILDKIT_INLINE_CACHE=1
+      - -t
+      - ${_IMAGE_PATH}:${_ENV}
+      - -t
+      - ${_IMAGE_PATH}:${SHORT_SHA}
+      - -t
+      - ${_IMAGE_PATH}:latest
+      - .
+    id: build
+    waitFor: ['push-builder-cache']
+
+  # 5. Push the final images
+  - name: gcr.io/cloud-builders/docker
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        docker push ${_IMAGE_PATH}:${_ENV} && \
+        docker push ${_IMAGE_PATH}:${SHORT_SHA} && \
+        docker push ${_IMAGE_PATH}:latest
+    id: push
+    waitFor: ['build']
+
+images:
+  - ${_IMAGE_PATH}:builder-cache
+  - ${_IMAGE_PATH}:${_ENV}
+  - ${_IMAGE_PATH}:${SHORT_SHA}
+  - ${_IMAGE_PATH}:latest
+
+substitutions:
+  _ENV: development
+  _JOB_NAME: griidai-dynamic-runner-development
+  _REGION: us-east1
+  _IMAGE_PATH: us-east1-docker.pkg.dev/assetrx-slr/griidai-docker/griidai-runner
+
+options:
+  logging: CLOUD_LOGGING_ONLY

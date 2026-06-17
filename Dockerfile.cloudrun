@@ -1,0 +1,98 @@
+# ---------- BUILD STAGE ----------
+# Using 'ubuntu-small' for the builder is much faster than 'ubuntu-full'
+# while providing the exact GDAL 3.12.2 headers needed for Python bindings.
+FROM ghcr.io/osgeo/gdal:ubuntu-small-3.12.2 AS builder
+
+# Enable BuildKit inline caching
+ARG BUILDKIT_INLINE_CACHE=1
+
+ENV PIP_NO_CACHE_DIR=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    DEBIAN_FRONTEND=noninteractive \
+    UV_BREAK_SYSTEM_PACKAGES=1
+
+# 1. Install build tools
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl ca-certificates git build-essential g++ make libsqlite3-dev zlib1g-dev \
+    python3-pip python3-dev libproj-dev libgeos-dev libpq-dev libspatialindex-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# 2. Install static binaries
+RUN curl -L https://github.com/protomaps/go-pmtiles/releases/download/v1.23.1/go-pmtiles_1.23.1_Linux_x86_64.tar.gz -o pmtiles.tar.gz \
+    && tar -xzf pmtiles.tar.gz pmtiles \
+    && mv pmtiles /usr/local/bin/ \
+    && chmod +x /usr/local/bin/pmtiles \
+    && rm pmtiles.tar.gz
+
+# 3. Build Tippecanoe (Cached independently)
+RUN git clone https://github.com/felt/tippecanoe.git \
+    && cd tippecanoe \
+    && make -j$(nproc) \
+    && make install \
+    && cd .. \
+    && rm -rf tippecanoe
+
+# 4. Prepare App & Install Dependencies
+WORKDIR /app
+RUN pip install --no-cache-dir uv --break-system-packages
+
+# Copy only requirements to cache layers
+COPY pyproject.cloudrun.toml ./pyproject.toml
+RUN mkdir -p app && touch app/__init__.py
+
+# Native headers are already correctly set up in the osgeo/gdal image.
+RUN uv pip install --system --no-cache .
+
+# Pre-bake DuckDB extensions into /opt so Cloud Run never needs outbound installs at runtime.
+RUN python3 -c "\
+import duckdb, os; \
+ext_dir = '/opt/duckdb_extensions'; \
+os.makedirs(ext_dir, exist_ok=True); \
+con = duckdb.connect(':memory:'); \
+con.execute(f\"SET extension_directory = '{ext_dir}';\"); \
+con.execute('INSTALL spatial;'); \
+con.execute('INSTALL cache_httpfs FROM community;'); \
+con.close(); \
+print('DuckDB extensions baked OK') \
+"
+
+# 5. Copy app code (Frequent changes — intentionally last to maximise cache hits above)
+COPY app ./app
+COPY scripts ./scripts
+COPY alembic/ ./alembic/
+COPY alembic.ini ./
+
+# ---------- RUNTIME STAGE ----------
+# We use the 'full' image here to ensure native GDAL Parquet/Arrow drivers are available.
+FROM ghcr.io/osgeo/gdal:ubuntu-full-3.12.2
+
+ARG BUILDKIT_INLINE_CACHE=1
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    NUMBA_CACHE_DIR=/tmp/numba_cache \
+    OMP_NUM_THREADS=4 \
+    PYTHONPATH="/app" \
+    DEBIAN_FRONTEND=noninteractive
+
+# Minimal runtime libs
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpq5 \
+    libspatialindex6 \
+    libsqlite3-0 \
+    zlib1g \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Copy the installed packages and binaries from our builder.
+# Since both use the same OSGeo base, paths are identical.
+COPY --from=builder /usr/local/lib/python3.12/dist-packages /usr/local/lib/python3.12/dist-packages
+COPY --from=builder /usr/local/bin /usr/local/bin
+COPY --from=builder /app /app
+COPY --from=builder /opt/duckdb_extensions /opt/duckdb_extensions
+
+RUN mkdir -p /tmp/numba_cache /app/workspace \
+    && chmod 777 /tmp/numba_cache /app/workspace
+
+ENTRYPOINT ["python3", "scripts/deploy/cloud_run_runner.py"]

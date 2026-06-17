@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Raster + Vector Tile Verification</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: #0f172a;
+        --panel: rgba(15, 23, 42, 0.92);
+        --text: #e2e8f0;
+        --accent: #38bdf8;
+        --muted: #94a3b8;
+        --border: #334155;
+      }
+      body {
+        margin: 0;
+        font-family: "Space Grotesk", sans-serif;
+        background: radial-gradient(circle at top, #1e293b, #020617);
+        color: var(--text);
+      }
+      #map {
+        position: absolute;
+        inset: 0;
+      }
+      .panel {
+        position: absolute;
+        top: 12px;
+        left: 12px;
+        z-index: 2;
+        background: var(--panel);
+        padding: 12px;
+        border-radius: 10px;
+        width: min(520px, calc(100vw - 24px));
+        box-sizing: border-box;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+      }
+      .title {
+        margin: 0 0 10px 0;
+        font-size: 16px;
+      }
+      .tabs {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .tab-btn {
+        flex: 1;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: #0b1220;
+        color: var(--text);
+        padding: 8px 10px;
+        font-weight: 600;
+      }
+      .tab-btn.active {
+        border-color: #7dd3fc;
+        background: #082f49;
+      }
+      .tab-content {
+        display: none;
+      }
+      .tab-content.active {
+        display: block;
+      }
+      label {
+        display: block;
+        font-size: 12px;
+        margin-bottom: 4px;
+      }
+      select,
+      input {
+        width: 100%;
+        margin-bottom: 10px;
+        padding: 8px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: #0b1220;
+        color: var(--text);
+        box-sizing: border-box;
+      }
+      button {
+        border: 0;
+        border-radius: 8px;
+        padding: 10px 12px;
+        cursor: pointer;
+        color: #082f49;
+        background: linear-gradient(135deg, #22d3ee, #38bdf8);
+        font-weight: 600;
+      }
+      .hint {
+        font-size: 12px;
+        margin-top: 8px;
+        color: var(--muted);
+      }
+      .status {
+        margin-top: 8px;
+        font-size: 12px;
+        color: var(--accent);
+        min-height: 16px;
+        word-break: break-word;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+    <div class="panel">
+      <h1 class="title">Tile Verification Client</h1>
+      <div class="tabs">
+        <button id="tabRaster" class="tab-btn active" type="button">Raster</button>
+        <button id="tabVector" class="tab-btn" type="button">Vector PMTiles</button>
+      </div>
+
+      <section id="panelRaster" class="tab-content active">
+        <label for="gateway">Gateway Base URL</label>
+        <input id="gateway" value="https://YOUR_GATEWAY_SERVICE_URL" />
+
+        <label for="apiKey">API Key</label>
+        <input id="apiKey" placeholder="Paste API key" />
+
+        <label for="path">Relative COG Path (without .tif is OK)</label>
+        <input id="path" value="guid/merged_buildings" />
+
+        <button id="loadRasterBtn" type="button">Load Raster Tiles</button>
+        <div class="hint">Request format: /guid/merged_buildings/{z}/{x}/{y}.png?api_key=...</div>
+      </section>
+
+      <section id="panelVector" class="tab-content">
+        <label for="pmtilesUrl">PMTiles URL</label>
+        <input id="pmtilesUrl" placeholder="https://.../dataset.pmtiles?api_key=..." />
+
+        <label for="sourceLayer">Source Layer (optional: auto-detect first layer)</label>
+        <input id="sourceLayer" placeholder="buildings" />
+
+        <label for="vectorType">Render Type</label>
+        <select id="vectorType">
+          <option value="fill">Fill Polygon</option>
+          <option value="line">Line</option>
+          <option value="circle">Circle</option>
+        </select>
+
+        <button id="loadVectorBtn" type="button">Load Vector PMTiles</button>
+        <div class="hint">Use full PMTiles URL. If source layer is empty, first vector layer is auto-selected.</div>
+      </section>
+      <div id="status" class="status"></div>
+    </div>
+
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <script src="https://unpkg.com/pmtiles@3.0.7/dist/pmtiles.js"></script>
+    <script>
+      const protocol = new pmtiles.Protocol();
+      maplibregl.addProtocol("pmtiles", protocol.tile);
+
+      const map = new maplibregl.Map({
+        container: "map",
+        style: {
+          version: 8,
+          sources: {
+            osm: {
+              type: "raster",
+              tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+              tileSize: 256,
+              attribution: "OpenStreetMap",
+            },
+          },
+          layers: [{ id: "osm", type: "raster", source: "osm" }],
+        },
+        center: [-81.3792, 28.5383],
+        zoom: 10,
+      });
+
+      const IDs = {
+        rasterSource: "cog-source",
+        rasterLayer: "cog-layer",
+        vectorSource: "pmtiles-source",
+        vectorLayer: "pmtiles-layer",
+      };
+
+      function setStatus(message, isError = false) {
+        const status = document.getElementById("status");
+        status.textContent = message;
+        status.style.color = isError ? "#fca5a5" : "#38bdf8";
+      }
+
+      function setActiveTab(tabName) {
+        const isRaster = tabName === "raster";
+        document.getElementById("tabRaster").classList.toggle("active", isRaster);
+        document.getElementById("tabVector").classList.toggle("active", !isRaster);
+        document.getElementById("panelRaster").classList.toggle("active", isRaster);
+        document.getElementById("panelVector").classList.toggle("active", !isRaster);
+      }
+
+      function removeLayerAndSource(layerId, sourceId) {
+        if (map.getLayer(layerId)) map.removeLayer(layerId);
+        if (map.getSource(sourceId)) map.removeSource(sourceId);
+      }
+
+      function runWhenMapReady(action) {
+        if (map.isStyleLoaded()) {
+          action();
+          return;
+        }
+        map.once("load", action);
+      }
+
+      function encodeRelativePath(pathValue) {
+        return pathValue
+          .split("/")
+          .filter(Boolean)
+          .map(encodeURIComponent)
+          .join("/");
+      }
+
+      function buildTileTemplate() {
+        const gateway = document.getElementById("gateway").value.replace(/\/$/, "");
+        const apiKey = encodeURIComponent(document.getElementById("apiKey").value.trim());
+        const relPath = encodeRelativePath(document.getElementById("path").value.trim());
+        return `${gateway}/${relPath}/{z}/{x}/{y}.png?api_key=${apiKey}`;
+      }
+
+      function loadRaster() {
+        const gateway = document.getElementById("gateway").value.trim();
+        const apiKey = document.getElementById("apiKey").value.trim();
+        const relPath = document.getElementById("path").value.trim();
+        if (!gateway || !apiKey || !relPath) {
+          setStatus("Raster: gateway, api key, and relative path are required.", true);
+          return;
+        }
+
+        const tileTemplate = buildTileTemplate();
+        runWhenMapReady(() => {
+          removeLayerAndSource(IDs.rasterLayer, IDs.rasterSource);
+
+          map.addSource(IDs.rasterSource, {
+            type: "raster",
+            tiles: [tileTemplate],
+            tileSize: 256,
+          });
+
+          map.addLayer({
+            id: IDs.rasterLayer,
+            type: "raster",
+            source: IDs.rasterSource,
+            paint: { "raster-opacity": 0.8 },
+          });
+        });
+
+        setStatus(`Raster loaded: ${tileTemplate}`);
+      }
+
+      function toPmtilesUrl(rawValue) {
+        const trimmed = rawValue.trim();
+        if (!trimmed) return "";
+        if (trimmed.startsWith("pmtiles://")) return trimmed;
+        return `pmtiles://${trimmed}`;
+      }
+
+      async function autoDetectSourceLayer(httpUrl) {
+        try {
+          const archive = new pmtiles.PMTiles(httpUrl);
+          protocol.add(archive);
+          const metadata = await archive.getMetadata();
+          if (Array.isArray(metadata?.vector_layers) && metadata.vector_layers.length > 0) {
+            return metadata.vector_layers[0].id || "";
+          }
+        } catch (error) {
+          setStatus(`Vector warning: layer auto-detect failed (${error.message}).`, true);
+        }
+        return "";
+      }
+
+      function vectorPaint(type) {
+        if (type === "line") {
+          return { "line-color": "#f97316", "line-width": 1.5 };
+        }
+        if (type === "circle") {
+          return { "circle-color": "#22d3ee", "circle-radius": 3 };
+        }
+        return { "fill-color": "#22d3ee", "fill-opacity": 0.35, "fill-outline-color": "#0ea5e9" };
+      }
+
+      async function loadVectorPmtiles() {
+        const rawUrl = document.getElementById("pmtilesUrl").value.trim();
+        let sourceLayer = document.getElementById("sourceLayer").value.trim();
+        const type = document.getElementById("vectorType").value;
+
+        if (!rawUrl) {
+          setStatus("Vector: PMTiles URL is required.", true);
+          return;
+        }
+
+        const sourceUrl = toPmtilesUrl(rawUrl);
+        const metadataUrl = rawUrl.replace(/^pmtiles:\/\//, "");
+        if (!sourceLayer) {
+          sourceLayer = await autoDetectSourceLayer(metadataUrl);
+        }
+        if (!sourceLayer) {
+          setStatus("Vector: source layer is required (auto-detect could not find one).", true);
+          return;
+        }
+
+        runWhenMapReady(() => {
+          removeLayerAndSource(IDs.vectorLayer, IDs.vectorSource);
+          map.addSource(IDs.vectorSource, {
+            type: "vector",
+            url: sourceUrl,
+          });
+
+          map.addLayer({
+            id: IDs.vectorLayer,
+            type,
+            source: IDs.vectorSource,
+            "source-layer": sourceLayer,
+            paint: vectorPaint(type),
+          });
+        });
+
+        setStatus(`Vector loaded: ${sourceUrl} | source-layer=${sourceLayer}`);
+      }
+
+      document.getElementById("tabRaster").addEventListener("click", () => setActiveTab("raster"));
+      document.getElementById("tabVector").addEventListener("click", () => setActiveTab("vector"));
+      document.getElementById("loadRasterBtn").addEventListener("click", loadRaster);
+      document.getElementById("loadVectorBtn").addEventListener("click", () => {
+        loadVectorPmtiles().catch((error) => {
+          setStatus(`Vector load failed: ${error.message}`, true);
+        });
+      });
+
+      window.addEventListener("beforeunload", () => {
+        maplibregl.removeProtocol("pmtiles");
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,22 @@
+services:
+  celery-light:
+    image: ${CELERY_IMAGE}
+    command: /app/.venv/bin/celery -A app.core.celery.celery_app worker -Q light -n celery-light@%h --concurrency=${CELERY_LIGHT_CONCURRENCY:-4} --loglevel=info
+    env_file:
+      - .env
+    volumes:
+      - /opt/griidai/logs:/app/logs
+      - /opt/griidai/workspaces:/app/workspace
+      - /opt/griidai/celery:/app/celery
+    restart: unless-stopped
+
+  celery-beat:
+    image: ${CELERY_IMAGE}
+    command: /app/.venv/bin/celery -A app.core.celery.celery_app beat --loglevel=info --pidfile=/app/celery/beat.pid
+    env_file:
+      - .env
+    volumes:
+      - /opt/griidai/logs:/app/logs
+      - /opt/griidai/workspaces:/app/workspace
+      - /opt/griidai/celery:/app/celery
+    restart: unless-stopped

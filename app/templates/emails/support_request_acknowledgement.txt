@@ -1,0 +1,14 @@
+Hi {{ user_name }},
+
+Thanks for reaching out to GriidAi Support! We've received your message regarding "{{ user_subject }}" and our team is currently looking into it.
+
+What’s next?
+
+A member of our team will get back to you within 24 hours.
+
+Your Ticket Reference ID is #{{ ticket_id }}.
+
+If you have more details to add, simply reply to this email.
+
+Best regards,
+The GriidAi Support Team

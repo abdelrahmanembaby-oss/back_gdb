@@ -1,0 +1,36 @@
+steps:
+  - name: 'ubuntu'
+    args: ['echo', 'Building ${_IMAGE_PATH}:latest for Cloud Run jobs']
+
+  - name: gcr.io/cloud-builders/docker
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        docker pull ${_IMAGE_PATH}:latest || exit 0
+
+  - name: gcr.io/cloud-builders/docker
+    env:
+      - 'DOCKER_BUILDKIT=1'
+    args:
+      - build
+      - -f
+      - ${_DOCKERFILE}
+      - --cache-from=${_IMAGE_PATH}:latest
+      - --build-arg=BUILDKIT_INLINE_CACHE=1
+      - -t
+      - ${_IMAGE_PATH}:latest
+      - .
+
+  - name: gcr.io/cloud-builders/docker
+    args: ['push', '${_IMAGE_PATH}:latest']
+
+images:
+  - ${_IMAGE_PATH}:latest
+
+substitutions:
+  _IMAGE_PATH: us-east1-docker.pkg.dev/example-project/example-repo/griidai-runner
+  _DOCKERFILE: Dockerfile.cloudrun
+
+options:
+  logging: CLOUD_LOGGING_ONLY

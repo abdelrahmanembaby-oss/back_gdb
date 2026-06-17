@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      line-height: 1.6;
+      color: #334155;
+      margin: 0;
+      padding: 0;
+      background-color: #f8fbfc;
+    }
+    .container {
+      max-width: 600px;
+      margin: 40px auto;
+      background: #ffffff;
+      border-radius: 24px;
+      overflow: hidden;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+      border: 1px solid #e2e8f0;
+    }
+    .header {
+      background-color: #2a7486;
+      padding: 40px 32px 32px 32px;
+      text-align: center;
+    }
+    .logo-container {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+    }
+    .logo-img {
+      height: 32px;
+      width: auto;
+    }
+    .logo-text {
+      color: #ffffff;
+      font-size: 24px;
+      font-weight: 700;
+      margin: 0;
+    }
+    .content {
+      padding: 0 40px 40px 40px;
+    }
+    .content h2 {
+      margin-top: 32px;
+      color: #0f172a;
+      font-size: 24px;
+      text-align: center;
+      margin-bottom: 24px;
+    }
+    .ticket-card {
+      background-color: #f8fafc;
+      border-radius: 16px;
+      padding: 24px;
+      margin: 24px 0;
+      border: 1px solid #e2e8f0;
+    }
+    .ticket-id {
+      font-family: monospace;
+      background: #ffffff;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-weight: 700;
+      border: 1px solid #e2e8f0;
+      color: #0f172a;
+    }
+    .footer {
+      padding: 32px;
+      text-align: center;
+      font-size: 12px;
+      color: #94a3b8;
+      background-color: #f8fafc;
+      border-top: 1px solid #f1f5f9;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div class="logo-container">
+        <img src="https://raw.githubusercontent.com/TGX2023/griidai-site/main/assets/images/logo.png" alt="GriidAi" class="logo-img" />
+        <span class="logo-text">GriidAi</span>
+      </div>
+    </div>
+    <div class="content">
+      <h2>We received your request</h2>
+      <p>Hi {{ user_name }},</p>
+      <p>
+        Thanks for reaching out to GriidAi Support! We've received your message
+        regarding "<strong>{{ user_subject }}</strong>" and our team is currently
+        looking into it.
+      </p>
+      <p><strong>What’s next?</strong></p>
+      <div class="ticket-card">
+        <p style="margin-top: 0;">A member of our team will get back to you within 24 hours.</p>
+        <p style="margin-bottom: 0;">Your Ticket Reference ID is <span class="ticket-id">#{{ ticket_id }}</span>.</p>
+      </div>
+      <p>If you have more details to add, simply reply to this email.</p>
+      <p>Best regards,<br />The GriidAi Support Team</p>
+    </div>
+    <div class="footer">
+      <p>&copy; 2026 GriidAi. All rights reserved.</p>
+    </div>
+  </div>
+</body>
+</html>

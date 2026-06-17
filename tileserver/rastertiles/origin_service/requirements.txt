@@ -1,0 +1,12 @@
+fastapi>=0.111.0,<1.0.0
+uvicorn[standard]>=0.30.0,<1.0.0
+
+# Match TiTiler 2.x ecosystem
+rio-tiler>=8.0.0,<10.0.0
+titiler.core>=2.0.0b2,<3.0.0
+morecantile>=7.0.0,<8.0.0
+
+numpy>=1.24.0,<3.0.0
+
+google-auth>=2.35.0,<3.0.0
+requests>=2.31.0,<3.0.0

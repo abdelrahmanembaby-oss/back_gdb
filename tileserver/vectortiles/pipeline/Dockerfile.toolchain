@@ -1,0 +1,17 @@
+FROM ubuntu:24.04
+
+ARG DEBIAN_FRONTEND=noninteractive
+ARG PMTILES_VERSION=v1.22.1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+  ca-certificates \
+  curl \
+  gdal-bin \
+  tippecanoe \
+  jq \
+  && rm -rf /var/lib/apt/lists/*
+
+RUN curl -fsSL "https://github.com/protomaps/go-pmtiles/releases/download/${PMTILES_VERSION}/go-pmtiles_${PMTILES_VERSION#v}_Linux_x86_64.tar.gz" \
+  | tar -xz -C /usr/local/bin pmtiles
+
+WORKDIR /workspace

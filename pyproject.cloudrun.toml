@@ -1,0 +1,84 @@
+[project]
+name = "griidai-cloudrun"
+version = "0.1.0"
+description = "Spatial stack for Cloud Run Jobs"
+requires-python = "==3.12.*"
+
+dependencies = [
+    # Core Infrastructure
+    "pydantic>=2.12.5",
+    "pydantic-settings>=2.8.1",
+    "psycopg[binary]>=3.1.10",
+    "psycopg-pool>=3.2.4",
+    "structlog>=25.2.0",
+    "python-dotenv>=1.1.0",
+    "bcrypt>=4.3.0",
+    "passlib[bcrypt]>=1.7.4",
+    "python-jose[cryptography]>=3.4.0",
+    "python-multipart>=0.0.20",
+    "anyio>=4.0.0",
+    "asgiref>=3.8.1",
+    "httpx>=0.28.1",
+    "aiofiles>=24.1.0",
+    "tenacity>=9.1.2",
+    "psutil>=6.1.0",
+    "requests>=2.32.5",
+    
+    # Required for app.core.execution.runner (due to internal imports)
+    "fastapi>=0.115.0",
+    "sqlalchemy>=2.0.42",
+    "asyncpg>=0.31.0",
+    "alembic>=1.16.4",
+    "celery[redis]>=5.4.0",
+    "redis>=5.0.0",
+    
+    # AI & Monitoring (some app modules import these at top level)
+    "langchain>=0.3.0",
+    "langchain-core>=0.3.0",
+    "langfuse>=2.0.0",
+    "langgraph>=0.2.0",
+    
+    # Core Spatial Stack
+    "numpy>=1.26.0,<2.1.0",
+    "gdal==3.12.2; sys_platform != 'win32'",
+    "rasterio>=1.4.3",
+    "fiona>=1.10.1",
+    "geopandas==1.1.3",
+    "shapely==2.1.2",
+    "pyproj>=3.7.1",
+    "pyogrio>=0.10.0",
+    "rioxarray==0.19.0",
+    "xarray==2025.6.1",
+    "geocube>=0.6.0",
+    "rio-cogeo>=7.0.1",
+    "osmnx>=2.0.1",
+    "duckdb==1.5.1",
+    "pyarrow>=23.0.0",
+    "mercantile>=1.2.1",
+    "rasterstats>=0.20.0",
+    
+    # Data & Science
+    "scipy>=1.16.1",
+    "pandas>=3.0.1",
+    "numexpr==2.11.0",
+    "scikit-learn>=1.7.1",
+    "scikit-image>=0.24.0",
+    "opencv-python-headless>=4.10.0",
+    "Pillow>=10.4.0",
+    "beautifulsoup4>=4.12.3",
+    "palettable>=3.3.3",
+    
+    # Cloud & IO
+    "google-cloud-storage>=3.8.0",
+    "google-auth>=2.0.0",
+    "uuid6",
+    "pmtiles>=3.7.0",
+    "sqlglot",
+    "pystac-client>=0.9.0",
+    "planetary-computer>=1.0.0",
+    "email-validator>=2.3.0",
+    "overturemaps>=0.11.0",
+]
+
+[tool.setuptools]
+packages = ["app"]

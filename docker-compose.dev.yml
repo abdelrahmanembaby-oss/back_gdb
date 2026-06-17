@@ -1,0 +1,193 @@
+services:
+  app:
+    build: .
+    container_name: griidai_fastapi_dev
+    entrypoint: [ "/bin/sh", "/app/scripts/bootstrap/entrypoint.sh" ]
+    command: /bin/sh -c "/app/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${UVICORN_WORKERS:-2}"
+    cpus: "${FASTAPI_CPUS:-2.0}"
+    mem_limit: "${FASTAPI_MEMORY_LIMIT:-2g}"
+    memswap_limit: "${FASTAPI_MEMORY_SWAP_LIMIT:-3g}"
+    shm_size: "${FASTAPI_SHM_SIZE:-1g}"
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      POSTGRES_URL: postgresql+psycopg://postgres:admin@db:5432/griidai-dev
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      INTERNAL_API_BASE_URL: ${INTERNAL_API_BASE_URL:-http://app:8000}
+      GOOGLE_APPLICATION_CREDENTIALS: /app/secrets/griidai-backend-sa.json
+      GCS_KEY_PATH: /app/secrets/griidai-backend-sa.json
+      GCS_CONNECT_TIMEOUT_SECONDS: ${GCS_CONNECT_TIMEOUT_SECONDS:-30}
+      GCS_READ_TIMEOUT_SECONDS: ${GCS_READ_TIMEOUT_SECONDS:-900}
+      GCS_UPLOAD_TIMEOUT_SECONDS: ${GCS_UPLOAD_TIMEOUT_SECONDS:-1800}
+      GCS_UPLOAD_RETRY_DEADLINE_SECONDS: ${GCS_UPLOAD_RETRY_DEADLINE_SECONDS:-3600}
+      GCS_DOWNLOAD_RETRY_DEADLINE_SECONDS: ${GCS_DOWNLOAD_RETRY_DEADLINE_SECONDS:-1800}
+      GCS_RETRY_ATTEMPTS: ${GCS_RETRY_ATTEMPTS:-5}
+      GCS_RETRY_WAIT_MAX_SECONDS: ${GCS_RETRY_WAIT_MAX_SECONDS:-30}
+      GCS_PARALLEL_DOWNLOAD_ENABLED: ${GCS_PARALLEL_DOWNLOAD_ENABLED:-true}
+      GCS_CHUNK_SIZE_BYTES: ${GCS_CHUNK_SIZE_BYTES:-67108864}
+      GCS_SERIAL_CHUNK_SIZE_BYTES: ${GCS_SERIAL_CHUNK_SIZE_BYTES:-67108864}
+      GCS_RESUMABLE_CHUNK_THRESHOLD_BYTES: ${GCS_RESUMABLE_CHUNK_THRESHOLD_BYTES:-8388608}
+      GCS_TRANSFER_WORKER_TYPE: ${GCS_TRANSFER_WORKER_TYPE:-thread}
+      UVICORN_WORKERS: ${UVICORN_WORKERS:-2}
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+    volumes:
+      - D:/griidai-docker/workspace:/app/workspace
+      - D:/griidai-docker/tmp:/tmp
+      - ./secrets:/app/secrets:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - app-network
+
+  celery-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.celery
+    container_name: griidai_celery_dev
+    entrypoint: []
+    command: /app/.venv/bin/celery -A app.core.celery.celery_app worker -Q light,heavy --loglevel=info --concurrency=${CELERY_WORKER_CONCURRENCY:-1}
+    cpus: "${CELERY_CPUS:-8.0}"
+    mem_limit: "${CELERY_MEMORY_LIMIT:-9g}"
+    memswap_limit: "${CELERY_MEMORY_SWAP_LIMIT:-10g}"
+    shm_size: "${CELERY_SHM_SIZE:-2g}"
+    env_file:
+      - .env
+    environment:
+      POSTGRES_URL: postgresql+psycopg://postgres:admin@db:5432/griidai-dev
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      INTERNAL_API_BASE_URL: ${INTERNAL_API_BASE_URL:-http://app:8000}
+      GOOGLE_APPLICATION_CREDENTIALS: /app/secrets/griidai-backend-sa.json
+      GCS_KEY_PATH: /app/secrets/griidai-backend-sa.json
+      GCS_CONNECT_TIMEOUT_SECONDS: ${GCS_CONNECT_TIMEOUT_SECONDS:-30}
+      GCS_READ_TIMEOUT_SECONDS: ${GCS_READ_TIMEOUT_SECONDS:-900}
+      GCS_UPLOAD_TIMEOUT_SECONDS: ${GCS_UPLOAD_TIMEOUT_SECONDS:-1800}
+      GCS_UPLOAD_RETRY_DEADLINE_SECONDS: ${GCS_UPLOAD_RETRY_DEADLINE_SECONDS:-3600}
+      GCS_DOWNLOAD_RETRY_DEADLINE_SECONDS: ${GCS_DOWNLOAD_RETRY_DEADLINE_SECONDS:-1800}
+      GCS_RETRY_ATTEMPTS: ${GCS_RETRY_ATTEMPTS:-5}
+      GCS_RETRY_WAIT_MAX_SECONDS: ${GCS_RETRY_WAIT_MAX_SECONDS:-30}
+      GCS_PARALLEL_DOWNLOAD_ENABLED: ${GCS_PARALLEL_DOWNLOAD_ENABLED:-true}
+      GCS_CHUNK_SIZE_BYTES: ${GCS_CHUNK_SIZE_BYTES:-67108864}
+      GCS_SERIAL_CHUNK_SIZE_BYTES: ${GCS_SERIAL_CHUNK_SIZE_BYTES:-67108864}
+      GCS_RESUMABLE_CHUNK_THRESHOLD_BYTES: ${GCS_RESUMABLE_CHUNK_THRESHOLD_BYTES:-8388608}
+      GCS_TRANSFER_WORKER_TYPE: ${GCS_TRANSFER_WORKER_TYPE:-thread}
+      CELERY_WORKER_CONCURRENCY: ${CELERY_WORKER_CONCURRENCY:-1}
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+    volumes:
+      - D:/griidai-docker/workspace:/app/workspace
+      - D:/griidai-docker/tmp:/tmp
+      - ./secrets:/app/secrets:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - app-network
+
+  celery-beat:
+    build:
+      context: .
+      dockerfile: Dockerfile.celery
+    container_name: griidai_celery_beat_dev
+    entrypoint: []
+    command: /app/.venv/bin/celery -A app.core.celery.celery_app beat --loglevel=info --pidfile=/app/celery/beat.pid
+    env_file:
+      - .env
+    environment:
+      POSTGRES_URL: postgresql://postgres:admin@db:5432/griidai-dev
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      INTERNAL_API_BASE_URL: ${INTERNAL_API_BASE_URL:-http://app:8000}
+      GOOGLE_APPLICATION_CREDENTIALS: /app/secrets/griidai-backend-sa.json
+      GCS_KEY_PATH: /app/secrets/griidai-backend-sa.json
+    volumes:
+      - D:/griidai-docker/workspace:/app/workspace
+      - D:/griidai-docker/tmp:/tmp
+      - ./celery:/app/celery
+      - ./secrets:/app/secrets:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - app-network
+
+  db:
+    image: postgres:15
+    container_name: griidai_postgres_dev
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: admin
+      POSTGRES_DB: griidai-dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data_dev:/var/lib/postgresql/data
+    networks:
+      - app-network
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}" ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    container_name: griidai_redis_dev
+    command: redis-server --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data_dev:/data
+    networks:
+      - app-network
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 10s
+
+  flower:
+    build:
+      context: .
+      dockerfile: Dockerfile.flower
+    container_name: griidai_flower_dev
+    ports:
+      - "5555:5555"
+    env_file:
+      - .env
+    environment:
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
+      celery-worker:
+        condition: service_started
+    networks:
+      - app-network
+
+networks:
+  app-network:
+    driver: bridge
+
+volumes:
+  postgres_data_dev:
+  redis_data_dev:

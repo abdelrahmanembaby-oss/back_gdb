@@ -1,0 +1,12 @@
+Hi {{ user_name }},
+
+Thank you for sharing your feedback with us.
+
+We’ve noted your comments regarding {{ feedback_type }}, and your input helps us improve {{ project_name }} in meaningful ways.
+
+We review every submission carefully as we continue building a better experience.
+
+Thank you for being part of GriidAi.
+
+Best,
+The GriidAi Team

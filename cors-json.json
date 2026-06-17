@@ -1,0 +1,15 @@
+[
+  {
+    "origin": ["*"],
+    "method": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    "responseHeader": [
+      "Content-Type", 
+      "Content-Range", 
+      "Content-Length",
+      "ETag", 
+      "x-goog-resumable", 
+      "Range"
+    ],
+    "maxAgeSeconds": 3600
+  }
+]

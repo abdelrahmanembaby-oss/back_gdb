@@ -1,0 +1,14 @@
+New GriidAi Feedback Received
+
+Feedback ID: {{ feedback_id }}
+User: {{ user_name }}
+Email: {{ user_email }}
+Rating: {{ rating }}/5
+Category: {{ feedback_type }}
+Follow-up permitted: {{ stay_in_touch }}
+
+Feedback message:
+{{ message }}
+
+Open user management:
+{{ admin_profile_link }}

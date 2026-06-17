@@ -1,0 +1,11 @@
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - '--build-arg'
+      - TITILER_BASE_IMAGE=${_TITILER_BASE_IMAGE}
+      - '-t'
+      - ${_IMAGE}
+      - .
+images:
+  - ${_IMAGE}

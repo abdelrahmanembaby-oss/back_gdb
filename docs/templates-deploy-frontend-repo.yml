@@ -1,0 +1,81 @@
+name: Deploy Frontend
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy-frontend:
+    runs-on: ubuntu-latest
+    env:
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+      NETWORK: ${{ vars.GCP_NETWORK }}
+      SUBNET: ${{ vars.GCP_SUBNET }}
+      ARTIFACT_REPO: ${{ vars.GCP_ARTIFACT_REPO }}
+      IMAGE_TAG: ${{ github.sha }}
+      WEB_SERVICE_NAME: ${{ vars.GCP_WEB_SERVICE_NAME }}
+      WEB_RUN_MIN_INSTANCES: ${{ vars.GCP_WEB_RUN_MIN_INSTANCES }}
+      WEB_RUN_MAX_INSTANCES: ${{ vars.GCP_WEB_RUN_MAX_INSTANCES }}
+      WEB_RUN_CPU: ${{ vars.GCP_WEB_RUN_CPU }}
+      WEB_RUN_MEMORY: ${{ vars.GCP_WEB_RUN_MEMORY }}
+      WEB_RUN_CONCURRENCY: ${{ vars.GCP_WEB_RUN_CONCURRENCY }}
+      WEB_INGRESS: ${{ vars.GCP_WEB_INGRESS }}
+      WEB_VPC_EGRESS: ${{ vars.GCP_WEB_VPC_EGRESS }}
+      WEB_ALLOW_UNAUTHENTICATED: ${{ vars.GCP_WEB_ALLOW_UNAUTHENTICATED }}
+      FRONTEND_API_BASE_URL: ${{ vars.GCP_FRONTEND_API_BASE_URL }}
+      RUNTIME_SA_NAME: ${{ vars.GCP_RUNTIME_SA_NAME }}
+      WEB_BUILD_ENV_SECRET: ${{ vars.GCP_WEB_BUILD_ENV_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Prepare Vite production env
+        run: |
+          if [ -n "${WEB_BUILD_ENV_SECRET}" ]; then
+            gcloud secrets versions access latest --secret "${WEB_BUILD_ENV_SECRET}" > .env.production
+          else
+            touch .env.production
+          fi
+          printf '\nVITE_API_BASE_URL=%s\n' "${FRONTEND_API_BASE_URL}" >> .env.production
+
+      - name: Build and push frontend image
+        run: |
+          IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}/frontend:${IMAGE_TAG}"
+          gcloud builds submit . --tag "${IMAGE_URI}"
+
+      - name: Deploy frontend to Cloud Run
+        run: |
+          IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}/frontend:${IMAGE_TAG}"
+          if [ "${WEB_ALLOW_UNAUTHENTICATED}" = "true" ]; then
+            AUTH_FLAG="--allow-unauthenticated"
+          else
+            AUTH_FLAG="--no-allow-unauthenticated"
+          fi
+          gcloud run deploy "${WEB_SERVICE_NAME}" \
+            --image "${IMAGE_URI}" \
+            --region "${REGION}" \
+            --platform managed \
+            --service-account "${RUNTIME_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com" \
+            --port 80 \
+            --cpu "${WEB_RUN_CPU}" \
+            --memory "${WEB_RUN_MEMORY}" \
+            --concurrency "${WEB_RUN_CONCURRENCY}" \
+            --min-instances "${WEB_RUN_MIN_INSTANCES}" \
+            --max-instances "${WEB_RUN_MAX_INSTANCES}" \
+            --network "${NETWORK}" \
+            --subnet "${SUBNET}" \
+            --vpc-egress "${WEB_VPC_EGRESS:-private-ranges-only}" \
+            --ingress "${WEB_INGRESS:-all}" \
+            ${AUTH_FLAG}

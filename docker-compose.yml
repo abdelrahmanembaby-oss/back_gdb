@@ -1,0 +1,73 @@
+services:
+  app:
+    build: .
+    container_name: fastapi_service
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../workspaces:/app/workspace
+      - ../griidai-backend-sa.json:/app/secrets/griidai-backend-sa.json
+    networks:
+      - app-network
+    env_file:
+      - .env
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 60s
+    restart: always
+  celery-light:
+    build:
+      context: .
+      dockerfile: Dockerfile.celery
+    container_name: celery_worker_light
+    command: /app/.venv/bin/celery -A app.core.celery.celery_app worker -Q light -n celery-light@%h --concurrency=${CELERY_LIGHT_CONCURRENCY:-4} --loglevel=info
+    volumes:
+      - ../celery:/app/celery
+      - ../workspaces:/app/workspace
+    env_file:
+      - .env
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - app-network
+    restart: unless-stopped
+
+  celery-beat:
+    build:
+      context: .
+      dockerfile: Dockerfile.celery
+    container_name: celery_beat
+    command: /app/.venv/bin/celery -A app.core.celery.celery_app beat --loglevel=info --pidfile=/app/celery/beat.pid
+    volumes:
+      - ../celery:/app/celery
+      - ../workspaces:/app/workspace
+    env_file:
+      - .env
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - app-network
+    restart: unless-stopped
+
+  flower:
+    build:
+      context: .
+      dockerfile: Dockerfile.flower
+    container_name: flower
+    ports:
+      - "5555:5555"
+    env_file:
+      - .env
+    depends_on:
+      - celery-light
+    networks:
+      - app-network
+    restart: unless-stopped
+networks:
+  app-network:
+    driver: bridge

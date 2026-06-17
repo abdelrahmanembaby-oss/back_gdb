@@ -1,0 +1,1 @@
+{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"griidai_fid": 1}, "geometry": {"type": "LineString", "coordinates": [[0,0], [1,1]]}}]}

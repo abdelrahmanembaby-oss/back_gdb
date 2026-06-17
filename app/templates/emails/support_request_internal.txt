@@ -1,0 +1,16 @@
+New Support Request Submitted
+
+User Details:
+
+Name: {{ user_name }}
+Email: {{ user_email }}
+Category: {{ category }}
+Priority: {{ priority }}
+Subject: {{ user_subject }}
+Ticket ID: {{ ticket_id }}
+
+Message:
+
+{{ user_message }}
+
+Sent via GriidAi Support Portal at {{ timestamp }}

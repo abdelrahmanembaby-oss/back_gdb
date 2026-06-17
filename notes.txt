@@ -1,0 +1,59 @@
+/usr/bin/ssh -t -i /Users/prem/.ssh/google_compute_engine -o CheckHostIP=no -o HashKnownHosts=no -o HostKeyAlias=compute.2851349024758935036 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/Users/prem/.ssh/google_compute_known_hosts -o "ProxyCommand /Users/prem/.config/gcloud/virtenv/bin/python3.13 /Users/prem/Downloads/google-cloud-sdk/lib/gcloud.py compute start-iap-tunnel griidai-preprod-observability %p --listen-on-stdin --project=assetrx-slr --zone=us-east1-b --verbosity=warning" -o ProxyUseFdpass=no prem@compute.2851349024758935036
+
+
+
+Host griidai-preprod-observability
+  HostName griidai-preprod-observability
+  User YOUR_GCLOUD_SSH_USER
+  IdentityFile ~/.ssh/google_compute_engine
+  StrictHostKeyChecking no
+  UserKnownHostsFile /dev/null
+  ProxyCommand /bin/sh -c "gcloud compute start-iap-tunnel %h %p --listen-on-stdin --project=assetrx-slr --zone=us-east1-b"
+
+
+
+git fetch origin
+
+git switch feature/cloud-upload
+git pull --ff-only origin feature/cloud-upload
+
+git switch -c backup/cloud-upload-baseline
+
+git push -u origin backup/cloud-upload-baseline
+
+
+git fetch origin
+
+git switch main
+git pull --ff-only origin main
+
+git branch -D dev
+git branch -D preprod
+git push origin --delete dev
+git push origin --delete preprod
+
+git switch -c preprod
+git push -u origin preprod
+
+git switch -c dev
+git push -u origin dev
+
+git merge origin/feature/cloud-upload --allow-unrelated-histories -X theirs
+
+git add .
+git commit
+git push origin dev
+
+
+gh pr create \
+  --base preprod \
+  --head dev \
+  --title "Promote dev to preprod" \
+  --body "Initial preprod promotion from integrated cloud-upload work."
+
+
+gh pr create \
+  --base main \
+  --head preprod \
+  --title "Promote preprod to main" \
+  --body "Initial production promotion from validated preprod branch."
